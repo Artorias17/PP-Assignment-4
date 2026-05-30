@@ -1,8 +1,9 @@
-#include <iostream>
-#include <fstream>
-#include <string>
-#include <omp.h>
 #include <cmath>
+#include <cstdint>
+#include <fstream>
+#include <iostream>
+#include <omp.h>
+#include <string>
 
 void naive_matmul(float *C, float *A, float *B, uint32_t m, uint32_t n, uint32_t p) {
     for (uint32_t i = 0; i < m; i++) {
@@ -43,7 +44,18 @@ void blocked_matmul(float *C, float *A, float *B, uint32_t m, uint32_t n, uint32
 }
 
 void parallel_matmul(float *C, float *A, float *B, uint32_t m, uint32_t n, uint32_t p) {
-    naive_matmul(C, A, B, m, n, p);
+    // Implement parallel matrix multiplication using OpenMP
+    // A is m x n, B is n x p, C is m x p
+
+    #pragma omp parallel for schedule(static)
+    for (uint32_t i = 0; i < m; i++) {
+        for (uint32_t j = 0; j < p; j++) {
+            C[i * p + j] = 0;
+            for (uint32_t k = 0; k < n; k++) {
+                C[i * p + j] += A[i * n + k] * B[k * p + j];
+            }
+        }
+    }
 }
 
 bool validate_result(const std::string &result_file, const std::string &reference_file) {
@@ -54,19 +66,19 @@ bool validate_result(const std::string &result_file, const std::string &referenc
         return false;
     }
 
-    uint32_t rm, rp, fm, fp;
-    result >> rm >> rp;
-    ref >> fm >> fp;
+    uint32_t result_m, result_p, ref_m, ref_p;
+    result >> result_m >> result_p;
+    ref >> ref_m >> ref_p;
 
-    if (rm != fm || rp != fp) {
+    if (result_m != ref_m || result_p != ref_p) {
         return false;
     }
 
-    for (uint32_t i = 0; i < rm * rp; i++) {
-        float a, b;
-        result >> a;
-        ref >> b;
-        if (std::fabs(a - b) > 1e-3f) {
+    for (uint32_t i = 0; i < result_m * result_p; i++) {
+        float A_val, B_val;
+        result >> A_val;
+        ref >> B_val;
+        if (std::fabs(A_val - B_val) > 1e-3f) {
             return false;
         }
     }
@@ -74,17 +86,29 @@ bool validate_result(const std::string &result_file, const std::string &referenc
     return true;
 }
 
-void write_result(const std::string &result_file, float *C, uint32_t m, uint32_t p) {
-    std::ofstream out(result_file);
-    out << m << " " << p << "\n";
-    for (uint32_t i = 0; i < m; i++) {
-        for (uint32_t j = 0; j < p; j++) {
-            out << C[i * p + j];
-            if (j + 1 < p) out << " ";
-        }
-        out << "\n";
+float *read_input(const std::string file_path, uint32_t &row, uint32_t &col) {
+    std::ifstream f(file_path);
+    f >> row >> col;
+    float *matrix = new float[row * col]();
+    for (uint32_t i = 0; i < row * col; i++) {
+        f >> matrix[i];
     }
-    out.close();
+    f.close();
+
+    return matrix;
+}
+
+void write_result(const std::string file_path, float *matrix, uint32_t &row, uint32_t &col) {
+    std::ofstream of(file_path);
+    of << row << " " << col << "\n";
+    for (uint32_t i = 0; i < row * col; i++) {
+        of << matrix[i];
+        if ((i + 1) % col == 0) {
+            of << "\n";
+        } else {
+            of << " ";
+        }
+    }
 }
 
 int main(int argc, char *argv[]) {
@@ -106,44 +130,13 @@ int main(int argc, char *argv[]) {
     std::string result_file = folder + "result.raw";
     std::string reference_file = folder + "output.raw";
 
-std::ifstream input0(input0_file);
-if (!input0.is_open()) {
-    std::cerr << "Failed to open " << input0_file << std::endl;
-    return 1;
-}
+    // Read input0.raw (matrix A)
+    uint32_t m, n;
+    float *A = read_input(input0_file, m, n);
 
-uint32_t m, n;
-input0 >> m >> n;
-
-float *A = new float[m * n];
-for (uint32_t i = 0; i < m * n; i++) {
-    input0 >> A[i];
-}
-input0.close();
-
-
-std::ifstream input1(input1_file);
-if (!input1.is_open()) {
-    std::cerr << "Failed to open " << input1_file << std::endl;
-    delete[] A;
-    return 1;
-}
-
-uint32_t n2, p;
-input1 >> n2 >> p;
-
-if (n != n2) {
-    std::cerr << "Matrix dimension mismatch: input0 columns != input1 rows" << std::endl;
-    delete[] A;
-    return 1;
-}
-
-float *B = new float[n * p];
-for (uint32_t i = 0; i < n * p; i++) {
-    input1 >> B[i];
-}
-input1.close();
-
+    // Read input1.raw (matrix B)
+    uint32_t p;
+    float *B = read_input(input1_file, n, p);
 
     // Allocate memory for result matrices
     float *C_naive = new float[m * p];
@@ -155,8 +148,8 @@ input1.close();
     naive_matmul(C_naive, A, B, m, n, p);
     double naive_time = omp_get_wtime() - start_time;
 
+    // Write naive result to file
     write_result(result_file, C_naive, m, p);
-
 
     // Validate naive result
     bool naive_correct = validate_result(result_file, reference_file);
@@ -166,11 +159,11 @@ input1.close();
 
     // Measure performance of blocked_matmul (use block_size = 32 as default)
     start_time = omp_get_wtime();
-    blocked_matmul(C_blocked, A, B, m, n, p, 64);
+    blocked_matmul(C_blocked, A, B, m, n, p, 8);
     double blocked_time = omp_get_wtime() - start_time;
 
+    // Write blocked result to file
     write_result(result_file, C_blocked, m, p);
-
 
     // Validate blocked result
     bool blocked_correct = validate_result(result_file, reference_file);
@@ -183,8 +176,8 @@ input1.close();
     parallel_matmul(C_parallel, A, B, m, n, p);
     double parallel_time = omp_get_wtime() - start_time;
 
+    // Write parallel result to file
     write_result(result_file, C_parallel, m, p);
-
 
     // Validate parallel result
     bool parallel_correct = validate_result(result_file, reference_file);

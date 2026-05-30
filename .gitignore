@@ -1,0 +1,29 @@
+# Compiled binaries
+matmul
+# Object files
+*.o
+*.a
+*.so
+logs/
+objs/
+
+# Build artifacts
+*.d
+
+# CMake
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+
+# Editor/IDE
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Output files
+data/*/result.raw
