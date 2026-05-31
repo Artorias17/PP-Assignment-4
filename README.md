@@ -112,6 +112,13 @@ For each test case (0 through 9 in the `data` folder):
 
 #### 4. Results
 
+**CPU Specs:**
+
+- CPU: AMD Ryzen 7 8845HS
+- Architecture: x86-64
+- Cores: 8
+- Threads: 16
+
 The results in the table below come from the basic implementation of the aforementioned matrix multiplications.
 
 |   Test Case | Dimensions (m x n x p)   |   Naive Time (s) |   Blocked Time (s) |   Parallel Time (s) | Blocked Speedup   | Parallel Speedup   |
