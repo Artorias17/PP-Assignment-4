@@ -23,19 +23,17 @@ void blocked_matmul(float *C, float *A, float *B, uint32_t m, uint32_t n, uint32
     }
 
     for (uint32_t ii = 0; ii < m; ii += block_size) {
-        for (uint32_t jj = 0; jj < p; jj += block_size) {
-            for (uint32_t kk = 0; kk < n; kk += block_size) {
+        for (uint32_t kk = 0; kk < n; kk += block_size) {
+            for (uint32_t jj = 0; jj < p; jj += block_size) {
                 uint32_t i_end = std::min(ii + block_size, m);
                 uint32_t j_end = std::min(jj + block_size, p);
                 uint32_t k_end = std::min(kk + block_size, n);
 
                 for (uint32_t i = ii; i < i_end; i++) {
-                    for (uint32_t j = jj; j < j_end; j++) {
-                        float sum = C[i * p + j];
-                        for (uint32_t k = kk; k < k_end; k++) {
-                            sum += A[i * n + k] * B[k * p + j];
+                    for (uint32_t k = kk; k < k_end; k++) {
+                        for (uint32_t j = jj; j < j_end; j++) {
+                            C[i * p + j] += A[i * n + k] * B[k * p + j];
                         }
-                        C[i * p + j] = sum;
                     }
                 }
             }
@@ -49,9 +47,9 @@ void parallel_matmul(float *C, float *A, float *B, uint32_t m, uint32_t n, uint3
 
     #pragma omp parallel for schedule(static)
     for (uint32_t i = 0; i < m; i++) {
-        for (uint32_t j = 0; j < p; j++) {
-            C[i * p + j] = 0;
-            for (uint32_t k = 0; k < n; k++) {
+        for (uint32_t k = 0; k < n; k++) {
+            for (uint32_t j = 0; j < p; j++) {
+                if (k == 0) C[i * p + j] = 0;
                 C[i * p + j] += A[i * n + k] * B[k * p + j];
             }
         }
@@ -102,7 +100,7 @@ void write_result(const std::string file_path, float *matrix, uint32_t &row, uin
     std::ofstream of(file_path);
     of << row << " " << col << "\n";
     for (uint32_t i = 0; i < row * col; i++) {
-        of << matrix[i];
+        of << std::round(matrix[i] * 100) / 100;
         if ((i + 1) % col == 0) {
             of << "\n";
         } else {
@@ -159,7 +157,7 @@ int main(int argc, char *argv[]) {
 
     // Measure performance of blocked_matmul (use block_size = 32 as default)
     start_time = omp_get_wtime();
-    blocked_matmul(C_blocked, A, B, m, n, p, 8);
+    blocked_matmul(C_blocked, A, B, m, n, p, 32);
     double blocked_time = omp_get_wtime() - start_time;
 
     // Write blocked result to file
